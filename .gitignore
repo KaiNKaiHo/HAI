@@ -11,3 +11,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+
+# Markdown notes: keep locally, not on GitHub
+*.md
