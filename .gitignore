@@ -1,0 +1,13 @@
+# Secrets: never commit the real API key
+.env
+.env.*
+!.env.example
+
+# Generated images from real runs
+outputs/
+
+# Python / tooling
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
