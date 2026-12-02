@@ -12,5 +12,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 
-# Markdown notes: keep locally, not on GitHub
+# Markdown notes: keep locally, not on GitHub (READMEs are the exception)
 *.md
+!README.md

@@ -50,13 +50,9 @@ class UnexpectedImageCountError(PipelineError):
         super().__init__(stage, f"expected {expected} image(s), got {got}")
 
 
-class InvalidStateError(PipelineError):
-    """An action was called in the wrong order, e.g. "Next" before "Accept"."""
+class NotFoundError(PipelineError):
+    """Unknown session, generation or step."""
 
-    status_code = 409
-
-
-class SessionNotFoundError(PipelineError):
     status_code = 404
 
 

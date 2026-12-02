@@ -1,0 +1,499 @@
+/* Style-Guided Drawing Tutor. Calm, neutral UI with one accent colour (SPEC §5). */
+
+:root {
+  --desk: #e8e6e1;
+  --paper: #ffffff;
+  --ink: #1d1f22;
+  --muted: #6b7078;
+  --faint: #a3a7ad;
+  --line: #d4d1ca;
+  --field: #fbfaf8;
+  --button: #f4f3f0;
+  --button-hover: #ecebe7;
+  --accent: #2f5d8a;
+  --accent-hover: #284f76;
+  --accent-soft: #e3ecf5;
+  --error: #a33a2a;
+  --radius: 14px;
+  --panel-w: 280px;
+  --steps-w: 84px;
+  --gap: 16px;
+  --pad: 16px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--desk);
+  color: var(--ink);
+  font: 14px/1.35 'Segoe UI', system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- Layout: sheet | sheet | panel | steps ---------- */
+.app {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--panel-w) var(--steps-w);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap);
+  padding: var(--pad);
+}
+
+/* Each sheet column is a size container, so the sheet can fit both its width and height. */
+.col {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+/* A4 portrait (210 : 297), as large as possible inside its column. */
+.sheet {
+  position: relative;
+  aspect-ratio: 210 / 297;
+  width: min(100%, calc((100vh - 2 * var(--pad)) * 210 / 297));
+  width: min(100cqw, 100cqh * 210 / 297);
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.chip {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  max-width: calc(100% - 20px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Left sheet layers: paper (background) → shadow image → stroke canvas */
+.shadow-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.draw-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  -webkit-user-drag: none;
+}
+.hint {
+  position: absolute;
+  inset: auto 0 18px 0;
+  text-align: center;
+  color: var(--faint);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* Right sheet. The top padding keeps the image below the chip (chip: top 10px, ~26px tall). */
+.ref-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding-top: 44px;
+  object-fit: contain;
+}
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+  text-align: center;
+  padding: 40px;
+  font-size: 13px;
+}
+.empty.error {
+  background: var(--paper);
+  color: var(--error);
+}
+.empty code {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+  user-select: text;
+}
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--muted);
+}
+/* Over the uploaded photo: keep the photo visible, put the message on a small card. */
+.loading.over-photo {
+  background: rgba(255, 255, 255, 0.2);
+}
+.loading.over-photo > div {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+}
+.spinner {
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 10px;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Right panel (only this scrolls when the viewport is short) ---------- */
+.panel {
+  min-height: 0;
+  max-height: 100%;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.card {
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
+}
+.card h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.row + .row {
+  margin-top: 8px;
+}
+.row.center {
+  justify-content: center;
+}
+.grow {
+  flex: 1;
+}
+.full {
+  width: 100%;
+}
+
+button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--button);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  min-height: 38px;
+  touch-action: manipulation;
+}
+button:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+button.toggle[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 64px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.slider input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  touch-action: pan-y;
+}
+.slider output {
+  text-align: right;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.slider.disabled {
+  opacity: 0.4;
+}
+
+.attrs {
+  display: grid;
+  gap: 6px;
+}
+.attr-row {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.attr-row label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.attrs input,
+.attrs textarea {
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.attrs textarea {
+  resize: vertical;
+  min-height: 44px;
+}
+.attrs input:focus,
+.attrs textarea:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+.attrs input::placeholder,
+.attrs textarea::placeholder {
+  color: var(--faint);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* ---------- Steps column (rightmost): one thumbnail per step ---------- */
+.steps {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.steps-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.steps-head b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.steps-empty {
+  font-size: 12px;
+  color: var(--faint);
+  text-align: center;
+}
+/* The thumbnails share the column height, so all of them fit without scrolling. */
+.steps-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+.steps-list li {
+  flex: 1 1 0;
+  min-height: 48px;
+  display: flex;
+}
+.step-thumb {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 2px;
+  background: var(--paper);
+  border-radius: 8px;
+}
+.step-thumb:hover:not(:disabled) {
+  background: var(--paper);
+  border-color: var(--accent);
+}
+.step-thumb[aria-current='step'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.step-thumb:disabled {
+  background: var(--line);
+}
+.step-thumb.pending {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.step-thumb img {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  object-fit: contain;
+}
+.step-num {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.status {
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 32px;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+.status.error {
+  color: var(--error);
+}
+/* Demo / Real test switch: smaller than the card buttons */
+.mode-switch button {
+  min-height: 0;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.linkbtn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  text-decoration: underline;
+  min-height: 0;
+  padding: 2px 0;
+  font-size: 12px;
+}
+.linkbtn:hover:not(:disabled) {
+  background: none;
+  color: var(--ink);
+}
+
+/* Compact panel for shorter viewports (e.g. 1280 × 800), so everything fits without scrolling. */
+@media (max-height: 900px) {
+  :root {
+    --pad: 12px;
+    --gap: 12px;
+  }
+  .panel {
+    gap: 8px;
+  }
+  .card {
+    padding: 10px 12px;
+  }
+  .card h3 {
+    margin-bottom: 6px;
+  }
+  button {
+    min-height: 32px;
+    padding: 5px 10px;
+  }
+  .row + .row {
+    margin-top: 6px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .attrs {
+    gap: 4px;
+  }
+  .attrs input,
+  .attrs textarea {
+    padding: 3px 8px;
+  }
+  .attrs textarea {
+    min-height: 40px;
+  }
+  .status {
+    min-height: 0;
+  }
+}

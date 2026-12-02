@@ -14,7 +14,6 @@ from dotenv import load_dotenv
 
 from services.errors import PipelineError
 from services.send_request import generate_instruction_images, generate_target_image
-from services.prompts import INSTRUCTION_STEPS
 
 
 def main() -> int:
@@ -29,8 +28,9 @@ def main() -> int:
         image_a = generate_target_image(sketch, sys.argv[2])
         (out / "image_a.png").write_bytes(image_a)
         print("image A saved")
-        for step, image in zip(INSTRUCTION_STEPS, generate_instruction_images(image_a)):
-            (out / f"step_{step.number}.png").write_bytes(image)
+        for number, image, _ in generate_instruction_images(image_a):
+            (out / f"step_{number}.png").write_bytes(image)
+            print(f"step {number} saved")
     except PipelineError as exc:
         print(f"FAILED at {exc.stage}: {exc.message}")
         return 1
